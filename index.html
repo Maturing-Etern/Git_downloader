@@ -1,9 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-    <title>GitHub下载器</title>
+    <title>Git Downloader</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" id="hljs-theme">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
@@ -504,7 +504,7 @@
                 </div>
 
                 <div id="progressContainer" class="progress-container" style="display: none; background:var(--bg-secondary); border-radius:6px; padding:1rem; border:1px solid var(--border-color);">
-                    <div class="progress-bar" style="background:var(--bg-tertiary); height:6px; border-radius:3px;"><div class="progress-fill" style="width:0%; height:6px; background:var(--accent-blue); border-radius:3px;"></div></div>
+                    <div class="progress-bar" style="background:var(--bg-tertiary); height:6px; border-radius:3px;"><div id="progressFill" style="width:0%; height:6px; background:var(--accent-blue); border-radius:3px;"></div></div>
                     <div class="progress-text" style="display:flex; justify-content:space-between; margin-top:6px; font-size:0.8rem;"><span id="progressText">0%</span><span id="progressFile">0/0</span></div>
                 </div>
 
@@ -601,12 +601,14 @@
         document.querySelectorAll("[data-i18n]").forEach(el => {
             const key = el.getAttribute("data-i18n");
             if (i18n[currentLang][key]) {
+                // 保留图标，只更新文本节点
                 const icon = el.querySelector('i');
-                if (icon) {
-                    const text = Array.from(el.childNodes).find(n => n.nodeType === Node.TEXT_NODE);
-                    if (text) text.textContent = i18n[currentLang][key];
+                if (icon && el.childNodes.length > 1) {
+                    const textNode = Array.from(el.childNodes).find(n => n.nodeType === Node.TEXT_NODE);
+                    if (textNode) textNode.textContent = i18n[currentLang][key];
                 } else {
                     el.textContent = i18n[currentLang][key];
+                    if (icon) el.prepend(icon);
                 }
             }
         });
@@ -632,6 +634,10 @@
         document.querySelectorAll(".lang-btn").forEach(b => b.classList.remove("active"));
         document.querySelector(`[data-lang="${lang}"]`).classList.add("active");
         updateI18nTexts();
+        // 刷新文件树中的文本（如loading状态）
+        if (currentRepo && currentBranch) {
+            renderTree(currentRepo.owner, currentRepo.repo, currentBranch);
+        }
     }
 
     function normalizeRepoInput(i) {
@@ -672,11 +678,15 @@
             const ext = path.split('.').pop().toLowerCase();
             const langMap = { js:'javascript', py:'python', java:'java', html:'html', css:'css', json:'json', md:'markdown' };
             const language = langMap[ext] || 'plaintext';
-            contentDiv.innerHTML = `<pre><code class="language-${language}">${code.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]))}</code></pre>`;
+            contentDiv.innerHTML = `<pre><code class="language-${language}">${escapeHtml(code)}</code></pre>`;
             hljs.highlightAll();
         } catch(e) {
             contentDiv.innerHTML = `<div class="empty-preview">${i18n[currentLang].filePreviewFail}</div>`;
         }
+    }
+
+    function escapeHtml(str) {
+        return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
     }
 
     async function loadChildren(o,r,ref,p,container) {
@@ -692,7 +702,11 @@
             cb.checked = selectedPaths.has(item.path);
             cb.onchange = (e) => {
                 e.stopPropagation();
-                cb.checked ? selectedPaths.add(item.path) : selectedPaths.delete(item.path);
+                if(cb.checked) {
+                    selectedPaths.add(item.path);
+                } else {
+                    selectedPaths.delete(item.path);
+                }
                 updateSelectionUI();
             };
             const icon = document.createElement("span");
@@ -705,7 +719,11 @@
             size.textContent = item.type === "file" ? (item.size/1024).toFixed(1)+"KB" : "";
             div.append(cb, icon, name, size);
 
-            if(item.type === "file") div.onclick = (e) => e.target !== cb && previewFile(item.path);
+            if(item.type === "file") {
+                div.onclick = (e) => {
+                    if(e.target !== cb) previewFile(item.path);
+                };
+            }
             if(item.type === "dir") {
                 const toggle = document.createElement("span");
                 toggle.className = "dir-toggle";
@@ -730,65 +748,128 @@
     }
 
     async function renderTree(o,r,ref) {
-        const c = document.getElementById("fileTreeArea");
-        c.innerHTML = `<div style="padding:1rem; text-align:center;">${i18n[currentLang].loadingFiles}</div>`;
-        treeCache.clear(); selectedPaths.clear();
-        const root = await fetchDir(o,r,ref,"");
-        treeCache.set("", root);
-        const rootDiv = document.createElement("div");
-        await loadChildren(o,r,ref,"", rootDiv);
-        c.innerHTML = ""; c.appendChild(rootDiv);
-        document.getElementById("batchToolbar").style.display = "flex";
+        const container = document.getElementById("fileTreeArea");
+        container.innerHTML = `<div style="padding:1rem; text-align:center;">${i18n[currentLang].loadingFiles}</div>`;
+        treeCache.clear(); 
+        selectedPaths.clear();
+        currentBranch = ref;
+        try {
+            const root = await fetchDir(o,r,ref,"");
+            treeCache.set("", root);
+            const rootDiv = document.createElement("div");
+            await loadChildren(o,r,ref,"", rootDiv);
+            container.innerHTML = ""; 
+            container.appendChild(rootDiv);
+            document.getElementById("batchToolbar").style.display = "flex";
+            updateSelectionUI();
+        } catch(e) {
+            container.innerHTML = `<div style="padding:1rem; text-align:center; color:var(--accent-red);">Failed to load files</div>`;
+        }
     }
 
     function updateSelectionUI() {
         const cnt = selectedPaths.size;
         document.getElementById("selectedCount").textContent = `${i18n[currentLang].selectedPrefix} ${cnt} 项`;
+        // 同步所有复选框状态
+        document.querySelectorAll(".file-item").forEach(item => {
+            const cb = item.querySelector('input[type="checkbox"]');
+            if(cb && item.dataset.path) {
+                cb.checked = selectedPaths.has(item.dataset.path);
+            }
+        });
     }
 
     function selectAll() {
-        document.querySelectorAll(".file-item").forEach(i => i.dataset.path && selectedPaths.add(i.dataset.path));
+        document.querySelectorAll(".file-item").forEach(item => {
+            if(item.dataset.path) {
+                selectedPaths.add(item.dataset.path);
+                const cb = item.querySelector('input[type="checkbox"]');
+                if(cb) cb.checked = true;
+            }
+        });
         updateSelectionUI();
     }
 
     function deselectAll() {
         selectedPaths.clear();
+        document.querySelectorAll(".file-item input[type='checkbox']").forEach(cb => cb.checked = false);
         updateSelectionUI();
     }
 
     async function batchDownload() {
-        if(!selectedPaths.size) return showMessage(i18n[currentLang].noSelection, true);
+        if(!selectedPaths.size) {
+            showMessage(i18n[currentLang].noSelection, true);
+            return;
+        }
         showProgress(true);
         const zip = new JSZip();
-        let done = 0, total = 0;
-        async function scan(path) {
+        let done = 0;
+        let tasks = [];
+        
+        // 递归获取所有需要下载的文件路径
+        async function collectFiles(path) {
             const p = path.lastIndexOf("/") >= 0 ? path.substring(0, path.lastIndexOf("/")) : "";
-            const item = treeCache.get(p)?.find(x => x.path === path);
+            let items = treeCache.get(p);
+            if(!items) {
+                items = await fetchDir(currentRepo.owner, currentRepo.repo, currentBranch, p);
+                treeCache.set(p, items);
+            }
+            const item = items?.find(x => x.path === path);
             if(!item) return [];
-            if(item.type === "file") return [{path}];
+            if(item.type === "file") return [path];
+            // 文件夹：获取其下所有文件
             const subs = await fetchDir(currentRepo.owner, currentRepo.repo, currentBranch, path);
             let res = [];
-            for(const s of subs) res = res.concat(await scan(s.path));
+            for(const s of subs) {
+                res = res.concat(await collectFiles(s.path));
+            }
             return res;
         }
-        let tasks = [];
-        for(const p of selectedPaths) tasks = tasks.concat(await scan(p));
-        total = tasks.length;
-        for(const t of tasks) {
-            try {
-                const blob = await fetch(`https://raw.githubusercontent.com/${currentRepo.owner}/${currentRepo.repo}/${currentBranch}/${t.path}`).then(r => r.blob());
-                zip.file(t.path, blob);
-                done++;
-                updateProgressUI(done, total);
-            } catch(e) {}
+        
+        let allFiles = [];
+        for(const p of selectedPaths) {
+            const files = await collectFiles(p);
+            allFiles.push(...files);
         }
+        // 去重
+        allFiles = [...new Set(allFiles)];
+        const total = allFiles.length;
+        if(total === 0) {
+            showMessage(i18n[currentLang].noFiles, true);
+            showProgress(false);
+            return;
+        }
+        
+        const consoleDiv = document.getElementById("consoleBox");
+        consoleDiv.innerHTML = "";
+        
+        for(let i = 0; i < allFiles.length; i++) {
+            const filePath = allFiles[i];
+            try {
+                const url = `https://raw.githubusercontent.com/${currentRepo.owner}/${currentRepo.repo}/${currentBranch}/${filePath}`;
+                const res = await fetch(url);
+                if(res.ok) {
+                    const blob = await res.blob();
+                    zip.file(filePath, blob);
+                    consoleDiv.innerHTML += `<div>✓ ${filePath}</div>`;
+                } else {
+                    consoleDiv.innerHTML += `<div style="color:var(--accent-red);">✗ ${filePath} (${res.status})</div>`;
+                }
+            } catch(e) {
+                consoleDiv.innerHTML += `<div style="color:var(--accent-red);">✗ ${filePath} (error)</div>`;
+            }
+            done++;
+            updateProgressUI(done, total);
+            consoleDiv.scrollTop = consoleDiv.scrollHeight;
+        }
+        
         const blob = await zip.generateAsync({type:"blob"});
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
-        a.download = `${currentRepo.owner}_${currentRepo.repo}.zip`;
+        a.download = `${currentRepo.owner}_${currentRepo.repo}_${currentBranch}.zip`;
         a.click();
         URL.revokeObjectURL(a.href);
-        showMessage(i18n[currentLang].downloadComplete.replace("{n}", done));
+        showMessage(i18n[currentLang].downloadComplete.replace("{n}", allFiles.length));
         showProgress(false);
     }
 
@@ -804,33 +885,37 @@
         document.getElementById("consoleBox").style.display = show ? "block" : "none";
     }
 
-    function showMessage(msg, err) {
+    function showMessage(msg, isErr = false) {
         const el = document.getElementById("statusMessage");
-        el.innerHTML = `<div style="padding:0.6rem; border-radius:6px; ${err ? 'background:rgba(248,81,73,0.1);color:#f85149' : 'background:rgba(88,166,255,0.1);color:#58a6ff'}">${msg}</div>`;
+        el.innerHTML = `<div style="padding:0.6rem; border-radius:6px; ${isErr ? 'background:rgba(248,81,73,0.1);color:#f85149' : 'background:rgba(88,166,255,0.1);color:#58a6ff'}">${msg}</div>`;
         setTimeout(() => el.innerHTML = "", 3000);
     }
 
     async function loadVersions(o,r,def) {
         const s = document.getElementById("versionSection");
-        s.innerHTML = "Loading...";
+        s.innerHTML = '<span style="color:var(--text-muted);">Loading versions...</span>';
         try {
             const [rels, tags] = await Promise.all([
-                fetch(`https://api.github.com/repos/${o}/${r}/releases`).then(x => x.json()),
-                fetch(`https://api.github.com/repos/${o}/${r}/tags`).then(x => x.json())
+                fetch(`https://api.github.com/repos/${o}/${r}/releases`).then(x => x.ok ? x.json() : []),
+                fetch(`https://api.github.com/repos/${o}/${r}/tags`).then(x => x.ok ? x.json() : [])
             ]);
             const vers = [...new Set([...rels.map(x => x.tag_name), ...tags.map(x => x.name)])].sort().reverse();
             const sel = document.createElement("select");
             sel.innerHTML = `<option value="${def}">📌 ${def}</option>` + vers.map(v => `<option value="${v}">🏷️ ${v}</option>`).join("");
             const btn = document.createElement("button");
             btn.className = "secondary";
-            btn.textContent = i18n[currentLang].switchVersion;
-            btn.onclick = () => { currentBranch = sel.value; renderTree(o,r,sel.value); };
-            s.innerHTML = ""; s.append(sel, btn);
+            btn.innerHTML = `<i class="fas fa-code-branch"></i> ${i18n[currentLang].switchVersion}`;
+            btn.onclick = () => { 
+                currentBranch = sel.value; 
+                renderTree(o,r,sel.value);
+            };
+            s.innerHTML = ""; 
+            s.append(sel, btn);
             currentBranch = def;
-            renderTree(o,r,def);
+            await renderTree(o,r,def);
         } catch(e) {
-            s.innerHTML = i18n[currentLang].versionLoadFail;
-            renderTree(o,r,def);
+            s.innerHTML = `<span style="color:var(--accent-red);">${i18n[currentLang].versionLoadFail}</span>`;
+            await renderTree(o,r,def);
         }
     }
 
@@ -848,9 +933,10 @@
                     <span><i class="fas fa-code-branch"></i> ${info.forks_count}</span>
                 </div>
             `;
-            loadVersions(owner, repo, info.default_branch);
+            await loadVersions(owner, repo, info.default_branch);
         } catch(e) {
             document.getElementById("repoMetaArea").innerHTML = `<div style="color:var(--accent-red);">${i18n[currentLang].repoLoadFail}</div>`;
+            document.getElementById("previewPanel").style.display = "none";
         }
     }
 
@@ -860,7 +946,8 @@
         input.addEventListener("input", () => {
             clearTimeout(autoTimer);
             const v = input.value.trim();
-            if(v && v.split("/").length === 2) autoTimer = setTimeout(triggerSearch, 500);
+            const normalized = normalizeRepoInput(v);
+            if(normalized && normalized.split("/").length === 2) autoTimer = setTimeout(triggerSearch, 500);
         });
         input.addEventListener("keydown", e => e.key === "Enter" && triggerSearch());
     }
@@ -868,8 +955,13 @@
     function triggerSearch() {
         const v = document.getElementById("repoInput").value.trim();
         if(!v) return;
-        const [o, r] = normalizeRepoInput(v).split("/");
-        o && r && displayRepository(o, r);
+        const normalized = normalizeRepoInput(v);
+        const parts = normalized.split("/");
+        if(parts.length === 2) {
+            displayRepository(parts[0], parts[1]);
+        } else {
+            showMessage("请输入正确的 owner/repo 格式", true);
+        }
     }
 
     window.onload = () => {
@@ -880,6 +972,8 @@
         document.getElementById("clearBtn").onclick = () => {
             document.getElementById("repoInput").value = "";
             document.getElementById("previewPanel").style.display = "none";
+            selectedPaths.clear();
+            treeCache.clear();
         };
         document.getElementById("selectAllBtn").onclick = selectAll;
         document.getElementById("deselectAllBtn").onclick = deselectAll;
