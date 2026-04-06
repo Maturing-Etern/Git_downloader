@@ -1,0 +1,892 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>GitHub下载器</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" id="hljs-theme">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-canvas: #0d1117;
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-tertiary: #21262d;
+            --border-color: #30363d;
+            --text-primary: #f0f6fc;
+            --text-secondary: #c9d1d9;
+            --text-muted: #8b949e;
+            --accent-blue: #58a6ff;
+            --accent-green: #238636;
+            --accent-green-hover: #2ea043;
+            --accent-red: #f85149;
+            --accent-orange: #d29922;
+            --header-bg: #161b22;
+        }
+
+        :root.light {
+            --bg-canvas: #ffffff;
+            --bg-primary: #ffffff;
+            --bg-secondary: #f6f8fa;
+            --bg-tertiary: #ffffff;
+            --border-color: #d1d9e0;
+            --text-primary: #24292f;
+            --text-secondary: #24292f;
+            --text-muted: #656d76;
+            --accent-blue: #0969da;
+            --accent-green: #2da44e;
+            --accent-green-hover: #2c974b;
+            --accent-red: #cf222e;
+            --accent-orange: #bf8700;
+            --header-bg: #f6f8fa;
+        }
+
+        body {
+            background: var(--bg-canvas);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+            color: var(--text-secondary);
+            padding: 0;
+            transition: all 0.2s ease;
+            line-height: 1.5;
+        }
+
+        /* GitHub Header */
+        .gh-header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--border-color);
+            padding: 1rem 2rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(4px);
+        }
+
+        .gh-header-inner {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+        }
+
+        .logo-area i {
+            font-size: 1.8rem;
+            color: var(--text-primary);
+        }
+
+        .logo-text {
+            font-size: 1.3rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .logo-badge {
+            font-size: 0.7rem;
+            background: var(--bg-tertiary);
+            padding: 2px 8px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+        }
+
+        .controls {
+            display: flex;
+            gap: 0.6rem;
+            align-items: center;
+        }
+
+        .lang-btn, .theme-btn {
+            padding: 0.35rem 0.9rem;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: 0.2s;
+        }
+
+        .lang-btn.active, .theme-btn:hover {
+            background: var(--accent-blue);
+            color: white;
+            border-color: var(--accent-blue);
+        }
+
+        /* Main Container */
+        .main-container {
+            max-width: 1600px;
+            margin: 1.5rem auto;
+            padding: 0 1.5rem;
+        }
+
+        /* Search Card */
+        .search-card {
+            background: var(--bg-secondary);
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            padding: 1rem 1.2rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .search-form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.8rem;
+            align-items: flex-end;
+        }
+
+        .input-group {
+            flex: 3;
+            min-width: 280px;
+        }
+
+        .input-group label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-bottom: 0.4rem;
+            color: var(--text-muted);
+            display: block;
+        }
+
+        .input-group input {
+            width: 100%;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 0.5rem 0.8rem;
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            transition: 0.2s;
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 3px rgba(88,166,255,0.15);
+        }
+
+        button {
+            background: var(--accent-green);
+            border: 1px solid var(--accent-green);
+            border-radius: 6px;
+            padding: 0.5rem 1rem;
+            font-weight: 600;
+            font-size: 0.85rem;
+            color: white;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            transition: 0.2s;
+            white-space: nowrap;
+        }
+
+        button:hover {
+            background: var(--accent-green-hover);
+            border-color: var(--accent-green-hover);
+        }
+
+        button.secondary {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+        }
+
+        button.secondary:hover {
+            background: var(--bg-secondary);
+            border-color: var(--accent-blue);
+        }
+
+        /* Two Columns */
+        .two-columns {
+            display: flex;
+            gap: 1.2rem;
+            flex-wrap: wrap;
+        }
+
+        .left-panel {
+            flex: 1;
+            min-width: 340px;
+        }
+
+        .right-panel {
+            flex: 1.5;
+            min-width: 420px;
+        }
+
+        /* Preview Card */
+        .preview-card {
+            background: var(--bg-secondary);
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            margin-bottom: 1.2rem;
+            overflow: hidden;
+        }
+
+        .card-header {
+            padding: 0.8rem 1rem;
+            border-bottom: 1px solid var(--border-color);
+            background: var(--bg-tertiary);
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.9rem;
+        }
+
+        .repo-meta {
+            padding: 1rem;
+        }
+
+        .repo-fullname {
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .repo-fullname a {
+            color: var(--accent-blue);
+            text-decoration: none;
+        }
+
+        .repo-desc {
+            margin-top: 0.4rem;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+
+        .repo-stats {
+            display: flex;
+            gap: 1rem;
+            margin-top: 0.6rem;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        /* File Tree */
+        .file-tree-container {
+            max-height: 480px;
+            overflow-y: auto;
+            background: var(--bg-primary);
+            border-radius: 0;
+            border-top: 1px solid var(--border-color);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .batch-toolbar {
+            background: var(--bg-tertiary);
+            padding: 0.6rem 1rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.6rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .file-item {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.5rem 0.9rem;
+            border-bottom: 1px solid var(--border-color);
+            cursor: pointer;
+            transition: background 0.1s;
+            font-size: 0.9rem;
+        }
+
+        .file-item:hover {
+            background: var(--bg-tertiary);
+        }
+
+        .file-item input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--accent-blue);
+        }
+
+        .file-name {
+            flex: 1;
+        }
+
+        .file-size {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .dir-children {
+            margin-left: 1.8rem;
+            display: none;
+            border-left: 1px dashed var(--border-color);
+        }
+
+        .dir-children.open {
+            display: block;
+        }
+
+        .dir-toggle {
+            cursor: pointer;
+            width: 1rem;
+            text-align: center;
+            font-size: 0.7rem;
+        }
+
+        /* Code Preview */
+        .code-preview-card {
+            background: var(--bg-secondary);
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            height: fit-content;
+            position: sticky;
+            top: 80px;
+        }
+
+        .preview-header {
+            padding: 0.7rem 1rem;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            font-size: 0.9rem;
+        }
+
+        .preview-filename {
+            font-family: monospace;
+            font-size: 0.8rem;
+            background: var(--bg-primary);
+            padding: 0.2rem 0.6rem;
+            border-radius: 4px;
+            border: 1px solid var(--border-color);
+        }
+
+        .code-content {
+            max-height: 580px;
+            overflow: auto;
+            background: var(--bg-primary);
+            border-radius: 0 0 6px 6px;
+        }
+
+        .code-content pre {
+            margin: 0;
+            padding: 1rem;
+            font-size: 0.8rem;
+            font-family: 'SF Mono', Consolas, monospace;
+        }
+
+        .empty-preview {
+            padding: 3rem 2rem;
+            text-align: center;
+            color: var(--text-muted);
+        }
+
+        /* Version Section */
+        .version-section {
+            margin: 0.8rem 1rem;
+            display: flex;
+            gap: 0.6rem;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        select {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 0.4rem 0.8rem;
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+        }
+
+        /* Progress & Console */
+        .progress-container, .console-box {
+            margin: 0.8rem 0;
+        }
+
+        .console-box {
+            background: #010409;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            padding: 0.6rem;
+            max-height: 150px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 0.75rem;
+        }
+
+        :root.light .console-box {
+            background: #f6f8fa;
+        }
+
+        .status-message {
+            margin: 0.5rem 0;
+        }
+
+        footer {
+            text-align: center;
+            padding: 1.5rem;
+            border-top: 1px solid var(--border-color);
+            margin-top: 2rem;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+        }
+
+        @media (max-width: 800px) {
+            .two-columns { flex-direction: column; }
+            .right-panel { position: static; }
+            .code-preview-card { position: static; }
+        }
+    </style>
+</head>
+<body>
+<div class="gh-header">
+    <div class="gh-header-inner">
+        <div class="logo-area">
+            <i class="fab fa-github"></i>
+            <span class="logo-text" data-i18n="appTitle">GitHub下载器</span>
+            <span class="logo-badge" data-i18n="badge">代码预览版</span>
+        </div>
+        <div class="controls">
+            <div class="lang-buttons">
+                <button class="lang-btn active" data-lang="zh">中文</button>
+                <button class="lang-btn" data-lang="en">English</button>
+            </div>
+            <button class="theme-btn" id="themeToggle"><i class="fas fa-moon"></i> <span data-i18n="themeBtn">主题</span></button>
+        </div>
+    </div>
+</div>
+
+<div class="main-container">
+    <div class="search-card">
+        <div class="search-form">
+            <div class="input-group">
+                <label><i class="fab fa-github"></i> <span data-i18n="repoLabel">仓库地址 (owner/repo)</span></label>
+                <input type="text" id="repoInput" placeholder="facebook/react" value="facebook/react">
+            </div>
+            <button id="searchBtn"><i class="fas fa-search"></i> <span data-i18n="previewBtn">预览仓库</span></button>
+            <button id="clearBtn" class="secondary"><i class="fas fa-times"></i> <span data-i18n="clearBtn">清空</span></button>
+        </div>
+    </div>
+
+    <div id="previewPanel" style="display: none;">
+        <div class="two-columns">
+            <div class="left-panel">
+                <div class="preview-card">
+                    <div class="card-header">
+                        <i class="fas fa-code-branch"></i> <span data-i18n="repoFiles">仓库文件</span>
+                    </div>
+                    <div id="repoMetaArea" style="padding: 0.8rem 1rem 0 1rem;"></div>
+                    <div id="batchToolbar" style="display: none;" class="batch-toolbar">
+                        <div>
+                            <span id="selectedCount">已选择 0 项</span>
+                            <button id="selectAllBtn" class="secondary" style="margin-left: 8px; padding:0.3rem 0.7rem; font-size:0.8rem;"><i class="fas fa-check-square"></i> <span data-i18n="selectAll">全选</span></button>
+                            <button id="deselectAllBtn" class="secondary" style="padding:0.3rem 0.7rem; font-size:0.8rem;"><i class="fas fa-square"></i> <span data-i18n="deselectAll">取消</span></button>
+                        </div>
+                        <button id="batchDownloadBtn" style="background:#1f6feb;"><i class="fas fa-download"></i> <span data-i18n="downloadBtn">批量下载 ZIP</span></button>
+                    </div>
+                    <div id="fileTreeArea" class="file-tree-container"></div>
+                    <div class="version-section" id="versionSection"></div>
+                </div>
+
+                <div id="progressContainer" class="progress-container" style="display: none; background:var(--bg-secondary); border-radius:6px; padding:1rem; border:1px solid var(--border-color);">
+                    <div class="progress-bar" style="background:var(--bg-tertiary); height:6px; border-radius:3px;"><div class="progress-fill" style="width:0%; height:6px; background:var(--accent-blue); border-radius:3px;"></div></div>
+                    <div class="progress-text" style="display:flex; justify-content:space-between; margin-top:6px; font-size:0.8rem;"><span id="progressText">0%</span><span id="progressFile">0/0</span></div>
+                </div>
+
+                <div id="consoleBox" class="console-box" style="display: none;"></div>
+                <div id="statusMessage" class="status-message"></div>
+            </div>
+
+            <div class="right-panel">
+                <div class="code-preview-card">
+                    <div class="preview-header">
+                        <span><i class="fas fa-file-code"></i> <span data-i18n="previewTitle">代码预览</span></span>
+                        <span id="previewFileName" class="preview-filename">未选择文件</span>
+                    </div>
+                    <div id="codePreviewContent" class="code-content">
+                        <div class="empty-preview">
+                            <i class="fas fa-eye" style="font-size:2rem; opacity:0.5;"></i>
+                            <p style="margin-top:0.5rem;" data-i18n="clickHint">点击左侧文件即可预览代码内容</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer data-i18n="footer">⚡ 支持多选文件/文件夹批量下载 · 点击文件预览源码 · 切换分支/标签</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+    const i18n = {
+        zh: {
+            appTitle: "GitHub 批量下载器",
+            badge: "代码预览版",
+            themeBtn: "主题",
+            repoLabel: "仓库地址 (owner/repo)",
+            previewBtn: "预览仓库",
+            clearBtn: "清空",
+            repoFiles: "仓库文件",
+            selectAll: "全选",
+            deselectAll: "取消",
+            downloadBtn: "批量下载 ZIP",
+            previewTitle: "代码预览",
+            clickHint: "点击左侧文件即可预览代码内容",
+            footer: "⚡ 支持多选文件/文件夹批量下载 · 点击文件预览源码 · 切换分支/标签",
+            selectedPrefix: "已选择",
+            noSelection: "请至少选择一个文件或文件夹",
+            preparing: "准备打包...",
+            processing: "正在处理",
+            downloadComplete: "下载完成：{n} 个文件",
+            noFiles: "无可下载文件",
+            loadingFiles: "加载文件列表...",
+            switchVersion: "切换版本",
+            loadingRepo: "获取仓库信息...",
+            repoLoadFail: "仓库加载失败",
+            versionLoadFail: "版本加载失败",
+            filePreviewFail: "无法加载文件内容"
+        },
+        en: {
+            appTitle: "GitHub Batch Downloader",
+            badge: "Code Preview",
+            themeBtn: "Theme",
+            repoLabel: "Repository (owner/repo)",
+            previewBtn: "Preview",
+            clearBtn: "Clear",
+            repoFiles: "Repository Files",
+            selectAll: "Select All",
+            deselectAll: "Clear",
+            downloadBtn: "Batch Download ZIP",
+            previewTitle: "Code Preview",
+            clickHint: "Click a file on the left to preview",
+            footer: "⚡ Multi-select files · Preview code · Switch branches",
+            selectedPrefix: "Selected",
+            noSelection: "Select at least one file or folder",
+            preparing: "Preparing...",
+            processing: "Processing",
+            downloadComplete: "Done: {n} files",
+            noFiles: "No files",
+            loadingFiles: "Loading files...",
+            switchVersion: "Switch",
+            loadingRepo: "Loading repo...",
+            repoLoadFail: "Failed to load repo",
+            versionLoadFail: "Failed to load versions",
+            filePreviewFail: "Cannot preview file"
+        }
+    };
+
+    let currentLang = "zh";
+    let isDark = true;
+    let currentRepo = null, currentBranch = null;
+    let selectedPaths = new Set();
+    let treeCache = new Map();
+
+    function updateI18nTexts() {
+        document.querySelectorAll("[data-i18n]").forEach(el => {
+            const key = el.getAttribute("data-i18n");
+            if (i18n[currentLang][key]) {
+                const icon = el.querySelector('i');
+                if (icon) {
+                    const text = Array.from(el.childNodes).find(n => n.nodeType === Node.TEXT_NODE);
+                    if (text) text.textContent = i18n[currentLang][key];
+                } else {
+                    el.textContent = i18n[currentLang][key];
+                }
+            }
+        });
+        updateSelectionUI();
+    }
+
+    function toggleTheme() {
+        isDark = !isDark;
+        document.documentElement.classList.toggle("light", !isDark);
+        document.getElementById("hljs-theme").href = isDark 
+            ? "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" 
+            : "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css";
+        localStorage.theme = isDark ? "dark" : "light";
+        const btn = document.getElementById("themeToggle");
+        btn.innerHTML = isDark 
+            ? '<i class="fas fa-moon"></i> <span data-i18n="themeBtn">主题</span>' 
+            : '<i class="fas fa-sun"></i> <span data-i18n="themeBtn">主题</span>';
+        updateI18nTexts();
+    }
+
+    function changeLang(lang) {
+        currentLang = lang;
+        document.querySelectorAll(".lang-btn").forEach(b => b.classList.remove("active"));
+        document.querySelector(`[data-lang="${lang}"]`).classList.add("active");
+        updateI18nTexts();
+    }
+
+    function normalizeRepoInput(i) {
+        const m = i.trim().match(/github\.com\/([^\/]+)\/([^\/]+)/);
+        return m ? `${m[1]}/${m[2].replace(/\.git$/,'')}` : i.replace(/\.git$/,'').trim();
+    }
+
+    async function fetchRepoInfo(o,r) {
+        const res = await fetch(`https://api.github.com/repos/${o}/${r}`);
+        if(!res.ok) throw new Error();
+        return await res.json();
+    }
+
+    async function fetchDir(o,r,ref,p) {
+        const res = await fetch(`https://api.github.com/repos/${o}/${r}/contents/${p}?ref=${ref}`);
+        if(!res.ok) return [];
+        const d = await res.json();
+        return Array.isArray(d) ? d.map(i => ({
+            name:i.name, path:i.path, type:i.type, size:i.size, download_url:i.download_url
+        })) : [];
+    }
+
+    async function fetchFileContent(o,r,ref,path) {
+        const raw = `https://raw.githubusercontent.com/${o}/${r}/${ref}/${path}`;
+        const res = await fetch(raw);
+        if(!res.ok) throw new Error();
+        return await res.text();
+    }
+
+    async function previewFile(path) {
+        if(!currentRepo || !currentBranch) return;
+        const fileNameSpan = document.getElementById("previewFileName");
+        const contentDiv = document.getElementById("codePreviewContent");
+        fileNameSpan.innerText = path.split('/').pop();
+        contentDiv.innerHTML = `<div class="loading" style="padding:2rem; text-align:center;">Loading...</div>`;
+        try {
+            const code = await fetchFileContent(currentRepo.owner, currentRepo.repo, currentBranch, path);
+            const ext = path.split('.').pop().toLowerCase();
+            const langMap = { js:'javascript', py:'python', java:'java', html:'html', css:'css', json:'json', md:'markdown' };
+            const language = langMap[ext] || 'plaintext';
+            contentDiv.innerHTML = `<pre><code class="language-${language}">${code.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]))}</code></pre>`;
+            hljs.highlightAll();
+        } catch(e) {
+            contentDiv.innerHTML = `<div class="empty-preview">${i18n[currentLang].filePreviewFail}</div>`;
+        }
+    }
+
+    async function loadChildren(o,r,ref,p,container) {
+        if(!treeCache.has(p)) treeCache.set(p, await fetchDir(o,r,ref,p));
+        const items = treeCache.get(p) || [];
+        container.innerHTML = "";
+        for(const item of items) {
+            const div = document.createElement("div");
+            div.className = "file-item";
+            div.dataset.path = item.path;
+            const cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.checked = selectedPaths.has(item.path);
+            cb.onchange = (e) => {
+                e.stopPropagation();
+                cb.checked ? selectedPaths.add(item.path) : selectedPaths.delete(item.path);
+                updateSelectionUI();
+            };
+            const icon = document.createElement("span");
+            icon.innerHTML = item.type === "dir" ? '<i class="fas fa-folder"></i>' : '<i class="fas fa-file-code"></i>';
+            const name = document.createElement("span");
+            name.className = "file-name";
+            name.textContent = item.name;
+            const size = document.createElement("span");
+            size.className = "file-size";
+            size.textContent = item.type === "file" ? (item.size/1024).toFixed(1)+"KB" : "";
+            div.append(cb, icon, name, size);
+
+            if(item.type === "file") div.onclick = (e) => e.target !== cb && previewFile(item.path);
+            if(item.type === "dir") {
+                const toggle = document.createElement("span");
+                toggle.className = "dir-toggle";
+                toggle.innerHTML = '<i class="fas fa-chevron-right"></i>';
+                toggle.onclick = async (e) => {
+                    e.stopPropagation();
+                    const child = div.nextElementSibling;
+                    const open = child.classList.toggle("open");
+                    toggle.innerHTML = open ? '<i class="fas fa-chevron-down"></i>' : '<i class="fas fa-chevron-right"></i>';
+                    if(open && !child.children.length) await loadChildren(o,r,ref,item.path, child);
+                };
+                div.insertBefore(toggle, cb.nextSibling);
+            }
+            container.appendChild(div);
+            if(item.type === "dir") {
+                const child = document.createElement("div");
+                child.className = "dir-children";
+                container.appendChild(child);
+            }
+        }
+        updateSelectionUI();
+    }
+
+    async function renderTree(o,r,ref) {
+        const c = document.getElementById("fileTreeArea");
+        c.innerHTML = `<div style="padding:1rem; text-align:center;">${i18n[currentLang].loadingFiles}</div>`;
+        treeCache.clear(); selectedPaths.clear();
+        const root = await fetchDir(o,r,ref,"");
+        treeCache.set("", root);
+        const rootDiv = document.createElement("div");
+        await loadChildren(o,r,ref,"", rootDiv);
+        c.innerHTML = ""; c.appendChild(rootDiv);
+        document.getElementById("batchToolbar").style.display = "flex";
+    }
+
+    function updateSelectionUI() {
+        const cnt = selectedPaths.size;
+        document.getElementById("selectedCount").textContent = `${i18n[currentLang].selectedPrefix} ${cnt} 项`;
+    }
+
+    function selectAll() {
+        document.querySelectorAll(".file-item").forEach(i => i.dataset.path && selectedPaths.add(i.dataset.path));
+        updateSelectionUI();
+    }
+
+    function deselectAll() {
+        selectedPaths.clear();
+        updateSelectionUI();
+    }
+
+    async function batchDownload() {
+        if(!selectedPaths.size) return showMessage(i18n[currentLang].noSelection, true);
+        showProgress(true);
+        const zip = new JSZip();
+        let done = 0, total = 0;
+        async function scan(path) {
+            const p = path.lastIndexOf("/") >= 0 ? path.substring(0, path.lastIndexOf("/")) : "";
+            const item = treeCache.get(p)?.find(x => x.path === path);
+            if(!item) return [];
+            if(item.type === "file") return [{path}];
+            const subs = await fetchDir(currentRepo.owner, currentRepo.repo, currentBranch, path);
+            let res = [];
+            for(const s of subs) res = res.concat(await scan(s.path));
+            return res;
+        }
+        let tasks = [];
+        for(const p of selectedPaths) tasks = tasks.concat(await scan(p));
+        total = tasks.length;
+        for(const t of tasks) {
+            try {
+                const blob = await fetch(`https://raw.githubusercontent.com/${currentRepo.owner}/${currentRepo.repo}/${currentBranch}/${t.path}`).then(r => r.blob());
+                zip.file(t.path, blob);
+                done++;
+                updateProgressUI(done, total);
+            } catch(e) {}
+        }
+        const blob = await zip.generateAsync({type:"blob"});
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${currentRepo.owner}_${currentRepo.repo}.zip`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        showMessage(i18n[currentLang].downloadComplete.replace("{n}", done));
+        showProgress(false);
+    }
+
+    function updateProgressUI(d, t) {
+        const p = Math.round(d/t*100);
+        document.getElementById("progressFill").style.width = p+"%";
+        document.getElementById("progressText").textContent = p+"%";
+        document.getElementById("progressFile").textContent = `${d}/${t}`;
+    }
+
+    function showProgress(show) {
+        document.getElementById("progressContainer").style.display = show ? "block" : "none";
+        document.getElementById("consoleBox").style.display = show ? "block" : "none";
+    }
+
+    function showMessage(msg, err) {
+        const el = document.getElementById("statusMessage");
+        el.innerHTML = `<div style="padding:0.6rem; border-radius:6px; ${err ? 'background:rgba(248,81,73,0.1);color:#f85149' : 'background:rgba(88,166,255,0.1);color:#58a6ff'}">${msg}</div>`;
+        setTimeout(() => el.innerHTML = "", 3000);
+    }
+
+    async function loadVersions(o,r,def) {
+        const s = document.getElementById("versionSection");
+        s.innerHTML = "Loading...";
+        try {
+            const [rels, tags] = await Promise.all([
+                fetch(`https://api.github.com/repos/${o}/${r}/releases`).then(x => x.json()),
+                fetch(`https://api.github.com/repos/${o}/${r}/tags`).then(x => x.json())
+            ]);
+            const vers = [...new Set([...rels.map(x => x.tag_name), ...tags.map(x => x.name)])].sort().reverse();
+            const sel = document.createElement("select");
+            sel.innerHTML = `<option value="${def}">📌 ${def}</option>` + vers.map(v => `<option value="${v}">🏷️ ${v}</option>`).join("");
+            const btn = document.createElement("button");
+            btn.className = "secondary";
+            btn.textContent = i18n[currentLang].switchVersion;
+            btn.onclick = () => { currentBranch = sel.value; renderTree(o,r,sel.value); };
+            s.innerHTML = ""; s.append(sel, btn);
+            currentBranch = def;
+            renderTree(o,r,def);
+        } catch(e) {
+            s.innerHTML = i18n[currentLang].versionLoadFail;
+            renderTree(o,r,def);
+        }
+    }
+
+    async function displayRepository(owner, repo) {
+        document.getElementById("previewPanel").style.display = "block";
+        document.getElementById("repoMetaArea").innerHTML = `<div style="padding:0.5rem;">${i18n[currentLang].loadingRepo}</div>`;
+        try {
+            const info = await fetchRepoInfo(owner, repo);
+            currentRepo = { owner, repo, defaultBranch: info.default_branch };
+            document.getElementById("repoMetaArea").innerHTML = `
+                <div class="repo-fullname"><a href="${info.html_url}" target="_blank">${owner}/${repo}</a></div>
+                <div class="repo-desc">${info.description || ""}</div>
+                <div class="repo-stats">
+                    <span><i class="fas fa-star"></i> ${info.stargazers_count}</span>
+                    <span><i class="fas fa-code-branch"></i> ${info.forks_count}</span>
+                </div>
+            `;
+            loadVersions(owner, repo, info.default_branch);
+        } catch(e) {
+            document.getElementById("repoMetaArea").innerHTML = `<div style="color:var(--accent-red);">${i18n[currentLang].repoLoadFail}</div>`;
+        }
+    }
+
+    let autoTimer;
+    function setupAutoLoad() {
+        const input = document.getElementById("repoInput");
+        input.addEventListener("input", () => {
+            clearTimeout(autoTimer);
+            const v = input.value.trim();
+            if(v && v.split("/").length === 2) autoTimer = setTimeout(triggerSearch, 500);
+        });
+        input.addEventListener("keydown", e => e.key === "Enter" && triggerSearch());
+    }
+
+    function triggerSearch() {
+        const v = document.getElementById("repoInput").value.trim();
+        if(!v) return;
+        const [o, r] = normalizeRepoInput(v).split("/");
+        o && r && displayRepository(o, r);
+    }
+
+    window.onload = () => {
+        if(localStorage.theme === "light") toggleTheme();
+        document.querySelectorAll(".lang-btn").forEach(b => b.onclick = () => changeLang(b.dataset.lang));
+        document.getElementById("themeToggle").onclick = toggleTheme;
+        document.getElementById("searchBtn").onclick = triggerSearch;
+        document.getElementById("clearBtn").onclick = () => {
+            document.getElementById("repoInput").value = "";
+            document.getElementById("previewPanel").style.display = "none";
+        };
+        document.getElementById("selectAllBtn").onclick = selectAll;
+        document.getElementById("deselectAllBtn").onclick = deselectAll;
+        document.getElementById("batchDownloadBtn").onclick = batchDownload;
+        setupAutoLoad();
+        displayRepository("facebook", "react");
+    };
+</script>
+</body>
+</html>
